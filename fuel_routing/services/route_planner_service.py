@@ -84,12 +84,14 @@ def select_optimal_fuel_stops(
     DESCRIPTION: Choose cost-optimal fuel stops along a one-dimensional route.
     EXPLANATION: Walks candidate stations in mile-marker order. If a cheaper
     station is reachable, the driver buys only enough fuel to get there. If the
-    current location is already the cheapest in range, the tank is filled and
-    the driver continues to the cheapest reachable station. This lookahead rule
-    is cost-optimal for a fixed tank and fixed prices because it never pays
-    more than necessary for fuel that could have been bought cheaper within
-    range, and it never skips a cheaper reachable station in favor of a more
-    expensive one.
+    current location is already the cheapest in range, the driver buys only
+    enough fuel to finish when the destination is within a full tank; otherwise
+    the tank is filled and the driver continues to the cheapest reachable
+    station. This lookahead rule is cost-optimal for a fixed tank and fixed
+    prices because it never pays more than necessary for fuel that could have
+    been bought cheaper within range, it never skips a cheaper reachable
+    station in favor of a more expensive one, and it never buys unused fuel
+    after the last needed stop.
     PURPOSE: Minimize total fuel cost for the assessment vehicle model.
     """
     stations_by_mile_marker = sorted(candidate_stations, key=lambda station: station.mile_marker)
@@ -151,8 +153,20 @@ def select_optimal_fuel_stops(
                 _record_purchase(fuel_stops, current_station, gallons_purchased)
                 fuel_range_remaining = miles_to_next_station
         else:
-            # Current location is the cheapest within range: fill the tank so
-            # the next purchase can wait for a cheaper price beyond this horizon.
+            # Current location is the cheapest within range.
+            if destination_reachable_after_refuel:
+                # Finish is inside a full tank and no cheaper station lies
+                # ahead: buy only enough to arrive, not an unused full tank.
+                if can_refuel_here:
+                    gallons_purchased = _gallons_needed_to_cover_miles(
+                        miles_to_destination - fuel_range_remaining,
+                        vehicle_mpg,
+                    )
+                    _record_purchase(fuel_stops, current_station, gallons_purchased)
+                break
+
+            # Destination is beyond a full tank: fill so the next purchase
+            # can wait for a cheaper price beyond this horizon.
             if can_refuel_here and fuel_range_remaining < vehicle_range_miles - MILES_EPSILON:
                 gallons_purchased = _gallons_needed_to_cover_miles(
                     vehicle_range_miles - fuel_range_remaining,

@@ -110,6 +110,27 @@ class StopSelectionTests(SimpleTestCase):
         self.assertAlmostEqual(fuel_stops[0]["gallons_purchased"], 20.0, places=3)
         self.assertAlmostEqual(fuel_stops[0]["cost_usd"], 60.0, places=2)
 
+    def test_buys_only_enough_to_finish_when_no_cheaper_station_lies_ahead(self):
+        # The last cheap stop is within 500 miles of the finish, and a pricier
+        # station still sits ahead. Filling the tank would buy unused gallons.
+        stations = [
+            _station(1, 100.0, 4.00, "ExpensiveStart"),
+            _station(2, 400.0, 3.00, "CheapLast"),
+            _station(3, 500.0, 4.50, "PricierAhead"),
+        ]
+        fuel_stops = select_optimal_fuel_stops(
+            stations,
+            total_distance_miles=700.0,
+            vehicle_range_miles=500.0,
+            vehicle_mpg=10.0,
+            starts_with_full_tank=True,
+        )
+
+        self.assertEqual([stop["station_name"] for stop in fuel_stops], ["CheapLast"])
+        # Arrive at CheapLast with 100 miles left; finish is 300 miles away.
+        self.assertAlmostEqual(fuel_stops[0]["gallons_purchased"], 20.0, places=3)
+        self.assertAlmostEqual(fuel_stops[0]["cost_usd"], 60.0, places=2)
+
     def test_unreachable_route_raises(self):
         stations = [_station(1, 100.0, 3.00, "A")]
         with self.assertRaises(UnreachableRouteError):
